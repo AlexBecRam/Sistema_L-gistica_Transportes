@@ -234,7 +234,7 @@ async def procesar_reporte(file: UploadFile = File(...)):
     align_left = Alignment(horizontal='left', vertical='center')
     align_right = Alignment(horizontal='right', vertical='center')
 
-    # Lista de los 10 turnos originales para las tablas superiores
+    # Lista de los 10 turnos originales para General
     turnos_orden_superior = [
         "ENTRADA PRIMER TURNO", "SALIDA TERCER TURNO", "ENTRADA TURNO GENERAL",
         "ENTRADA SEGUNDO TURNO", "SALIDA PRIMER TURNO", "ENTRADA TURNO LARGO",
@@ -242,7 +242,7 @@ async def procesar_reporte(file: UploadFile = File(...)):
         "SALIDA SEGUNDO TURNO"
     ]
 
-    # Lista de los 4 turnos nuevos independientes para las tablas inferiores
+    # Lista de los 4 turnos para Bionatur
     turnos_orden_inferior = [
         "ENTRADA TURNO GENERAL", "ENTRADA SEGUNDO TURNO",
         "SALIDA TURNO GENERAL", "SALIDA SEGUNDO TURNO"
@@ -315,7 +315,7 @@ async def procesar_reporte(file: UploadFile = File(...)):
         cell.font = font_bold
         cell.border = thin_border
 
-    # --- 2. HOJA APARTE: CONSOLIDADO POR TURNO (GENERAL Y BIONATUR DE TODOS LOS CAMIONES) ---
+    # --- 2. HOJA APARTE: CONSOLIDADO POR TURNO (GENERAL 10 TURNOS Y BIONATUR 4 TURNOS) ---
     ws_turnos = wb.create_sheet(title="CONSOLIDADO POR TURNO", index=1)
     ws_turnos.views.sheetView[0].showGridLines = True
 
@@ -350,16 +350,18 @@ async def procesar_reporte(file: UploadFile = File(...)):
     rango_fechas_global = formatear_rango_fechas(df_valido['Fecha_Parsed'])
 
     conteo_global_g = df_valido['Turno_Superior'].value_counts()
-    conteo_global_b = df_todo_bio['Turno_Superior'].value_counts()
+    conteo_global_b = df_todo_bio['Turno_Inferior'].value_counts()
 
-    hay_fuera_global = (
-        conteo_global_g.get("OTRO TURNO / FUERA DE RANGO", 0) > 0 or
-        conteo_global_b.get("OTRO TURNO / FUERA DE RANGO", 0) > 0
-    )
+    hay_fuera_global_g = conteo_global_g.get("OTRO TURNO / FUERA DE RANGO", 0) > 0
+    hay_fuera_global_b = conteo_global_b.get("OTRO TURNO / FUERA DE RANGO", 0) > 0
 
-    turnos_global_activos = list(turnos_orden_superior)
-    if hay_fuera_global:
-        turnos_global_activos.append("OTRO TURNO / FUERA DE RANGO")
+    turnos_global_activos_g = list(turnos_orden_superior)
+    if hay_fuera_global_g:
+        turnos_global_activos_g.append("OTRO TURNO / FUERA DE RANGO")
+
+    turnos_global_activos_b = list(turnos_orden_inferior)
+    if hay_fuera_global_b:
+        turnos_global_activos_b.append("OTRO TURNO / FUERA DE RANGO")
 
     t_row_start = 3
     ws_turnos.row_dimensions[t_row_start].height = 22
@@ -396,13 +398,15 @@ async def procesar_reporte(file: UploadFile = File(...)):
     ]
 
     total_g_global = 0
-    total_b_global = 0
-    for t_name in turnos_global_activos:
+    for t_name in turnos_global_activos_g:
         c_g = int(conteo_global_g.get(t_name, 0))
-        c_b = int(conteo_global_b.get(t_name, 0))
         filas_globales_g.append((t_name, c_g))
-        filas_globales_b.append((t_name, c_b))
         total_g_global += c_g
+
+    total_b_global = 0
+    for t_name in turnos_global_activos_b:
+        c_b = int(conteo_global_b.get(t_name, 0))
+        filas_globales_b.append((t_name, c_b))
         total_b_global += c_b
 
     filas_globales_g.append(("TOTAL REGISTROS", total_g_global))
@@ -487,7 +491,7 @@ async def procesar_reporte(file: UploadFile = File(...)):
             fills_data = []
             for _, row in df_fecha.iterrows():
                 es_bio = row['Es_Bionatur']
-                turno_nombre = row['Turno_Superior']
+                turno_nombre = row['Turno_Inferior'] if es_bio else row['Turno_Superior']
                 row_vals = []
                 for col_name in original_columns:
                     val = row[col_name]
@@ -525,18 +529,20 @@ async def procesar_reporte(file: UploadFile = File(...)):
                 df_fecha[col_total] = pd.to_numeric(df_fecha[col_total], errors='coerce').fillna(0)
                 df_fecha_bionatur[col_total] = pd.to_numeric(df_fecha_bionatur[col_total], errors='coerce').fillna(0)
 
-            # --- TABLAS SUPERIORES (10 TURNOS ORIGINALES) ---
+            # --- TABLAS SUPERIORES: GENERAL (10 TURNOS) Y BIONATUR (4 TURNOS) ---
             conteo_sup_gen = df_fecha['Turno_Superior'].value_counts()
-            conteo_sup_bio = df_fecha_bionatur['Turno_Superior'].value_counts()
+            conteo_sup_bio = df_fecha_bionatur['Turno_Inferior'].value_counts()
             
-            hay_fuera_sup = (
-                conteo_sup_gen.get("OTRO TURNO / FUERA DE RANGO", 0) > 0 or
-                conteo_sup_bio.get("OTRO TURNO / FUERA DE RANGO", 0) > 0
-            )
+            hay_fuera_sup_g = conteo_sup_gen.get("OTRO TURNO / FUERA DE RANGO", 0) > 0
+            hay_fuera_sup_b = conteo_sup_bio.get("OTRO TURNO / FUERA DE RANGO", 0) > 0
 
-            lista_turnos_superiores = list(turnos_orden_superior)
-            if hay_fuera_sup:
-                lista_turnos_superiores.append("OTRO TURNO / FUERA DE RANGO")
+            lista_turnos_superiores_g = list(turnos_orden_superior)
+            if hay_fuera_sup_g:
+                lista_turnos_superiores_g.append("OTRO TURNO / FUERA DE RANGO")
+
+            lista_turnos_superiores_b = list(turnos_orden_inferior)
+            if hay_fuera_sup_b:
+                lista_turnos_superiores_b.append("OTRO TURNO / FUERA DE RANGO")
 
             c_hdr1 = ws.cell(row=start_block_row, column=summary_col_start, value="CONCEPTO / TURNO GENERAL")
             v_hdr1 = ws.cell(row=start_block_row, column=summary_col_start + 1, value="CONTEO")
@@ -566,13 +572,15 @@ async def procesar_reporte(file: UploadFile = File(...)):
             ]
 
             total_gen = 0
-            total_bio = 0
-            for t in lista_turnos_superiores:
+            for t in lista_turnos_superiores_g:
                 cnt_g = int(conteo_sup_gen.get(t, 0))
-                cnt_b = int(conteo_sup_bio.get(t, 0))
                 summary_items_gen.append((t, cnt_g))
-                summary_items_bio.append((t, cnt_b))
                 total_gen += cnt_g
+
+            total_bio = 0
+            for t in lista_turnos_superiores_b:
+                cnt_b = int(conteo_sup_bio.get(t, 0))
+                summary_items_bio.append((t, cnt_b))
                 total_bio += cnt_b
 
             summary_items_gen.append(("TOTAL REGISTROS", total_gen))
@@ -622,21 +630,23 @@ async def procesar_reporte(file: UploadFile = File(...)):
                     v_cell.alignment = align_right
                 s_row_b += 1
 
-            # --- TABLAS INFERIORES ADICIONALES (4 HORARIOS NUEVOS INDEPENDIENTES) ---
+            # --- TABLAS INFERIORES: GENERAL (10 TURNOS) Y BIONATUR (4 TURNOS) ---
             pop_row_start = max(s_row, s_row_b) + 1
             bionatur_pop_col_start = summary_col_start + 4
 
-            conteo_inf_gen = df_fecha['Turno_Inferior'].value_counts()
+            conteo_inf_gen = df_fecha['Turno_Superior'].value_counts()
             conteo_inf_bio = df_fecha_bionatur['Turno_Inferior'].value_counts()
 
-            hay_fuera_inf = (
-                conteo_inf_gen.get("OTRO TURNO / FUERA DE RANGO", 0) > 0 or
-                conteo_inf_bio.get("OTRO TURNO / FUERA DE RANGO", 0) > 0
-            )
+            hay_fuera_inf_g = conteo_inf_gen.get("OTRO TURNO / FUERA DE RANGO", 0) > 0
+            hay_fuera_inf_b = conteo_inf_bio.get("OTRO TURNO / FUERA DE RANGO", 0) > 0
 
-            lista_turnos_inferiores = list(turnos_orden_inferior)
-            if hay_fuera_inf:
-                lista_turnos_inferiores.append("OTRO TURNO / FUERA DE RANGO")
+            lista_turnos_inferiores_g = list(turnos_orden_superior)
+            if hay_fuera_inf_g:
+                lista_turnos_inferiores_g.append("OTRO TURNO / FUERA DE RANGO")
+
+            lista_turnos_inferiores_b = list(turnos_orden_inferior)
+            if hay_fuera_inf_b:
+                lista_turnos_inferiores_b.append("OTRO TURNO / FUERA DE RANGO")
 
             # Encabezados Tabla General
             ws.cell(row=pop_row_start, column=summary_col_start, value="TURNO / POBLACIÓN (GENERAL)").fill = summary_header_fill
@@ -660,8 +670,8 @@ async def procesar_reporte(file: UploadFile = File(...)):
             suma_gran_total_gen = 0
             personas_gran_total_gen = 0
 
-            for t in lista_turnos_inferiores:
-                df_t = df_fecha[df_fecha['Turno_Inferior'] == t]
+            for t in lista_turnos_inferiores_g:
+                df_t = df_fecha[df_fecha['Turno_Superior'] == t]
                 if not df_t.empty:
                     c_tur = ws.cell(row=r_p_gen, column=summary_col_start, value=t)
                     ws.cell(row=r_p_gen, column=summary_col_start + 1, value="")
@@ -727,7 +737,7 @@ async def procesar_reporte(file: UploadFile = File(...)):
             suma_gran_total_bio = 0
             personas_gran_total_bio = 0
 
-            for t in lista_turnos_inferiores:
+            for t in lista_turnos_inferiores_b:
                 df_t_bio = df_fecha_bionatur[df_fecha_bionatur['Turno_Inferior'] == t]
                 if not df_t_bio.empty:
                     c_tur = ws.cell(row=r_p_bio, column=bionatur_pop_col_start, value=t)
